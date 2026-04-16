@@ -1,26 +1,18 @@
 from flask import Blueprint, jsonify, request, session
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
-from datetime import datetime, date, timedelta
+from datetime import datetime, date
 from app import db
 from models import User, MailLog
 import resend
 
-email_bp = Blueprint('email', __name__, url_prefix='/api/email')
+bp = Blueprint('email', __name__, url_prefix='/api/email')
 
 
 def get_credentials():
     if 'credentials' not in session:
         return None
     return Credentials(**session['credentials'])
-
-
-def get_user():
-    email = session.get('user_email')
-    if not email:
-        return None
-    # TODO: load from DB
-    return email
 
 
 def fetch_today_events(credentials):
@@ -71,23 +63,25 @@ def render_email_html(events):
 
     hours = total_minutes // 60
     mins = total_minutes % 60
+    duration_str = f'{hours} 小时 {mins} 分钟' if hours else f'{mins} 分钟'
+    summary_line = f'今日 {len(events)} 个会议 · 共 {duration_str}' if events else ''
 
     event_rows = ''
     for e in events:
-        start_display = ''
+        start_display = '全天'
         end_display = ''
         if e['start']:
             try:
                 start_dt = datetime.fromisoformat(e['start'].replace('Z', '+00:00'))
                 start_display = start_dt.strftime('%H:%M')
             except Exception:
-                start_display = '全天'
+                pass
         if e['end']:
             try:
                 end_dt = datetime.fromisoformat(e['end'].replace('Z', '+00:00'))
                 end_display = end_dt.strftime('%H:%M')
             except Exception:
-                end_display = ''
+                pass
         meeting_html = f'<a href="{e["meetingLink"]}" style="color:#4285f4;">加入会议</a>' if e['meetingLink'] else ''
         location_html = f'<span>📍 {e["location"]}</span>' if e['location'] else ''
         event_rows += f'''
@@ -101,34 +95,28 @@ def render_email_html(events):
             </td>
         </tr>'''
 
-    return f'''
-    <!DOCTYPE html>
-    <html>
-    <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-        <div style="max-width:600px;margin:0 auto;padding:20px;">
-            <div style="background:white;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);">
-                <div style="background:#4285f4;padding:24px;color:white;">
-                    <div style="font-size:14px;opacity:0.9;">📧 每日日程简报</div>
-                    <div style="font-size:22px;font-weight:700;margin-top:4px;">{date_str}</div>
-                    <div style="font-size:13px;opacity:0.8;margin-top:8px;">
-                        今日 {len(events)} 个会议
-                        {"".join([f" · 共 {hours} 小时 {mins} 分钟" if hours else f" · 共 {mins} 分钟" for _ in events]) if events else ""}
-                    </div>
-                </div>
-                <table style="width:100%;border-collapse:collapse;">
-                    {event_rows}
-                </table>
-                {('<div style="padding:24px;text-align:center;color:#999;font-size:14px;">今天没有安排 🎉</div>') if not events else ''}
-            </div>
-            <div style="text-align:center;padding:16px;font-size:12px;color:#aaa;">
-                由 <a href="#" style="color:#aaa;">日程助手</a> 自动发送 · <a href="{request.host_url}settings" style="color:#aaa;">管理订阅</a>
-            </div>
-        </div>
-    </body>
-    </html>'''
+    empty_msg = '<div style="padding:24px;text-align:center;color:#999;font-size:14px;">今天没有安排 🎉</div>' if not events else ''
+    summary_html = f'<div style="font-size:13px;opacity:0.8;margin-top:8px;">{summary_line}</div>' if summary_line else ''
+
+    return f'''<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+<div style="max-width:600px;margin:0 auto;padding:20px;">
+<div style="background:white;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);">
+<div style="background:#4285f4;padding:24px;color:white;">
+<div style="font-size:14px;opacity:0.9;">📧 每日日程简报</div>
+<div style="font-size:22px;font-weight:700;margin-top:4px;">{date_str}</div>
+{summary_html}
+</div>
+<table style="width:100%;border-collapse:collapse;">{event_rows}</table>
+{empty_msg}
+</div>
+<div style="text-align:center;padding:16px;font-size:12px;color:#aaa;">
+由 <a href="#" style="color:#aaa;">日程助手</a> 自动发送
+</div>
+</div>
+</body></html>'''
 
 
-@email_bp.route('/test', methods=['POST'])
+@bp.route('/test', methods=['POST'])
 def send_test_email():
     user_email = session.get('user_email')
     if not user_email:
@@ -143,14 +131,15 @@ def send_test_email():
     except Exception as ex:
         return jsonify({'success': False, 'error': f'获取日历失败: {str(ex)}'}), 500
 
-    api_key = __import__('os').environ.get('RESEND_API_KEY', '')
+    import os
+    api_key = os.environ.get('RESEND_API_KEY', '')
     if not api_key:
         return jsonify({'success': False, 'error': 'Resend API 未配置'}), 500
 
     try:
         html = render_email_html(events)
-        rend = resend.Resend(api_key)
-        rend.emails.send({
+        r = resend.Resend(api_key)
+        r.emails.send({
             'from': '日程助手 <noreply@example.com>',
             'to': user_email,
             'subject': f'📋 测试邮件 - 今日{len(events)}个会议预览',

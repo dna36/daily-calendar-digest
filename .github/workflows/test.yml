@@ -1,0 +1,18 @@
+name: Tests
+
+on:
+  push:
+    branches: [master, ship-mvp]
+  pull_request:
+    branches: [master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: pip install -q flask flask-sqlalchemy flask-migrate google-auth google-auth-oauthlib google-api-python-client apscheduler python-dotenv resend pytest pytest-flask
+      - run: python -m pytest tests/ -v
