@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>设置 - 每日日程邮件简报</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; }
+        .header { background: white; padding: 16px 24px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .logo { font-size: 18px; font-weight: 600; color: #333; }
+        .user { color: #666; font-size: 14px; }
+        .container { max-width: 600px; margin: 40px auto; padding: 0 20px; }
+        .card { background: white; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h2 { font-size: 18px; margin-bottom: 16px; color: #333; }
+        label { display: block; font-size: 14px; color: #555; margin-bottom: 6px; font-weight: 500; }
+        input[type="time"] { padding: 10px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; width: 120px; }
+        select { padding: 10px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; width: 100%; max-width: 300px; }
+        .form-group { margin-bottom: 20px; }
+        .form-hint { font-size: 12px; color: #888; margin-top: 4px; }
+        .btn { display: inline-block; padding: 10px 20px; background: #4285f4; color: white; text-decoration: none; border-radius: 6px; font-size: 14px; border: none; cursor: pointer; }
+        .btn:hover { background: #3367d6; }
+        .btn-secondary { background: white; color: #4285f4; border: 1px solid #4285f4; }
+        .btn-secondary:hover { background: #f0f4ff; }
+        .btn-danger { background: #ea4335; }
+        .btn-danger:hover { background: #d33426; }
+        .row { display: flex; gap: 12px; align-items: center; }
+        .msg { padding: 10px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+        .msg-success { background: #e6f4ea; color: #1e8e3e; border: 1px solid #c3e6cb; }
+        .msg-error { background: #fce8e6; color: #c5221f; border: 1px solid #f5c6cb; }
+        .info-box { background: #f8f9fa; border-radius: 8px; padding: 16px; font-size: 14px; color: #555; line-height: 1.6; }
+        .danger-zone { border: 1px solid #fbbc04; background: #fefae7; }
+        .danger-zone h2 { color: #e37400; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="logo">📧 每日日程邮件简报</div>
+        <div class="user">{{ email }} | <a href="/logout" style="color: #4285f4;">退出</a></div>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h2>邮件发送时间</h2>
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% for category, message in messages %}
+                <div class="msg msg-{{ category }}">{{ message }}</div>
+              {% endfor %}
+            {% endwith %}
+            <form method="POST" action="/settings">
+                <div class="form-group">
+                    <label for="mail_time">每天发送时间</label>
+                    <div class="row">
+                        <input type="time" id="mail_time" name="mail_time" value="{{ current_time }}">
+                    </div>
+                    <div class="form-hint">日程简报将在每天这个时间发送到你绑定的邮箱。</div>
+                </div>
+                <button type="submit" class="btn">保存设置</button>
+                <button type="button" class="btn btn-secondary" onclick="sendTestEmail()">发送测试邮件</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>订阅状态</h2>
+            <div class="info-box">
+                当前订阅状态：<strong>已激活</strong><br>
+                同步日历：主日历<br>
+                最后发送：从未发送
+            </div>
+            <br>
+            <button class="btn btn-danger" onclick="cancelSubscription()">取消订阅</button>
+        </div>
+
+        <div class="card">
+            <a href="/dashboard" style="color: #4285f4; font-size: 14px;">← 返回控制台</a>
+        </div>
+    </div>
+
+    <script>
+        function sendTestEmail() {
+            fetch('/api/email/test', { method: 'POST' })
+                .then(r => r.json())
+                .then(d => {
+                    if (d.success) alert('测试邮件已发送！');
+                    else alert('发送失败：' + d.error);
+                })
+                .catch(() => alert('请求失败'));
+        }
+
+        function cancelSubscription() {
+            if (!confirm('确定要取消订阅吗？取消后你将不再收到每日日程邮件。')) return;
+            fetch('/api/settings/cancel', { method: 'POST' })
+                .then(r => r.json())
+                .then(d => {
+                    if (d.success) window.location.href = '/';
+                    else alert('取消失败');
+                });
+        }
+    </script>
+</body>
+</html>
